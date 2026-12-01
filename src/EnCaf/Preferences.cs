@@ -3,18 +3,32 @@ using Microsoft.Win32;
 
 namespace EnCaf;
 
+internal enum AppTheme { System, Light, Dark }
+
 internal sealed class Preferences
 {
     public bool KeepDisplay { get; set; }
     public bool PauseOnBattery { get; set; } = true;
     public bool NotifyOnExpiry { get; set; } = true;
+    public string? Language { get; set; }
+    public AppTheme Theme { get; set; }
+    public bool Use12HourClock { get; set; }
+
     private static readonly string PathName = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EnCaf", "settings.json");
+
     public static Preferences Load()
     {
-        try { return JsonSerializer.Deserialize<Preferences>(File.ReadAllText(PathName)) ?? new(); }
+        try
+        {
+            var preferences = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(PathName)) ?? new();
+            if (!Enum.IsDefined(preferences.Theme))
+                preferences.Theme = AppTheme.System;
+            return preferences;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
+
     public void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
@@ -22,18 +36,62 @@ internal sealed class Preferences
         File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(temp, PathName, true);
     }
+
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    public static bool StartsWithWindows()
+    public static string StartupCommand => "\"" + Application.ExecutablePath + "\"";
+
+    public static string? GetStartupEntry()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue("EnCaf") is string value &&
-            string.Equals(value, StartupCommand, StringComparison.OrdinalIgnoreCase);
+        return key?.GetValue("EnCaf") as string;
     }
-    private static string StartupCommand => "\"" + Application.ExecutablePath + "\"";
-    public static void SetStartup(bool enabled)
+
+    public static void SetStartupEntry(string? command)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled) key.SetValue("EnCaf", StartupCommand);
-        else key.DeleteValue("EnCaf", false);
+        if (command is null) key.DeleteValue("EnCaf", false);
+        else key.SetValue("EnCaf", command);
+    }
+
+    public static void RepairStartupEntry()
+    {
+        try
+        {
+            var command = GetStartupEntry();
+            if (!IsStaleStartupCommand(command, StartupCommand)) return;
+
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key?.GetValue("EnCaf") as string == command)
+                key?.SetValue("EnCaf", StartupCommand);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Could not repair the EnCaf startup entry: {0}", ex.Message);
+        }
+    }
+
+    internal static bool IsStaleStartupCommand(string? command, string currentCommand)
+    {
+        if (command is null || command.Length < 3 || command[0] != '"' || command[^1] != '"' ||
+            string.Equals(command, currentCommand, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        string path = command[1..^1];
+        if (path.IndexOf('"') >= 0 || !Path.IsPathFullyQualified(path) ||
+            !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var root = Path.GetPathRoot(path);
+        if (root is not { Length: 3 } || new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable))
+            return false;
+        try
+        {
+            _ = File.GetAttributes(path);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
     }
 }

@@ -6,11 +6,17 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.1.0</Version>
+    <Version>0.4.8</Version>
     <AssemblyName>EnCaf</AssemblyName>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="KlzWorks.png" />
+    <InternalsVisibleTo Include="EnCaf.Tests" />
     <Compile Include="../Shared/Session.cs" Link="Session.cs" />
   </ItemGroup>
+  <Target Name="RecordBundleInputs" BeforeTargets="GenerateSingleFileBundle"
+          Condition="'$(EnCafBundleAuditPath)' != ''">
+    <WriteLinesToFile File="$(EnCafBundleAuditPath)" Lines="@(FilesToBundle->'%(FullPath)')" Overwrite="true" />
+  </Target>
 </Project>

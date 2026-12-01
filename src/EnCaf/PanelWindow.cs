@@ -1,81 +1,159 @@
+using System.Drawing.Drawing2D;
 namespace EnCaf;
 
 internal sealed class PanelWindow : Form
 {
-    readonly TrayApp app;
-    readonly Label status = new() { AutoSize = true, Font = new Font("Segoe UI", 11) };
-    readonly Button toggle = new() { Width = 320, Height = 40 };
+    private readonly TrayApp app;
+    private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(307, 0), BackColor = Color.Transparent, Font = new Font("Segoe UI", 10, FontStyle.Bold) };
+    private readonly Button toggle = new MetalButton(primary: true) { Width = 352, Height = 62 };
+    private readonly FlowLayoutPanel body = Stack();
+    private readonly ScheduleClock clock;
+    private readonly SessionBrand brand = new() { Size = new Size(288, 66), Margin = Padding.Empty };
 
     public PanelWindow(TrayApp app)
     {
         this.app = app;
+        var text = app.Text;
         Text = "EnCaf";
-        Font = new Font("Segoe UI", 10);
+        Font = new Font("Segoe UI", 10, FontStyle.Bold);
         AutoScaleMode = AutoScaleMode.Dpi;
-        FormBorderStyle = FormBorderStyle.FixedToolWindow;
+        FormBorderStyle = SystemInformation.HighContrast ? FormBorderStyle.FixedToolWindow : FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(368, 530);
-        MaximizeBox = false; MinimizeBox = false;
-        var body = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(18) };
-        Controls.Add(body);
-        body.Controls.Add(new Label { Text = "EnCaf", AutoSize = true, Font = new Font("Segoe UI Semibold", 24) });
-        body.Controls.Add(new Label { Text = "A little boost for your PC.", AutoSize = true });
-        body.Controls.Add(status);
-        toggle.Click += (_, _) => app.Toggle();
-        body.Controls.Add(toggle);
-        body.Controls.Add(new Label { Text = "Session duration", AutoSize = true, Margin = new Padding(3, 14, 3, 4) });
-        var choices = new FlowLayoutPanel { Width = 320, Height = 84, WrapContents = true };
-        foreach (var (label, minutes) in new (string, int?)[] { ("15 min", 15), ("30 min", 30), ("1 hour", 60), ("2 hours", 120), ("4 hours", 240), ("Unlimited", null) })
+        ClientSize = new Size(SystemInformation.HighContrast ? 416 : 402, 520);
+        MaximizeBox = false;
+        MinimizeBox = false;
+
+        var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        body.Dock = DockStyle.Top;
+        body.Padding = new Padding(17, 14, 17, 12);
+        BrushedMetal.Apply(body, MetalSurface.Chassis);
+        viewport.Controls.Add(body);
+        Finish.AddFrame(this, viewport, showOuterFrame: false);
+
+        var header = Stack();
+        header.Margin = new Padding(0, 0, 0, 10);
+        header.BackColor = Color.Transparent;
+
+        var title = new TableLayoutPanel
         {
-            var button = new Button { Text = label, Width = 98, Height = 34 };
+            Width = 358, Height = 68, ColumnCount = 2, BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 0, 5)
+        };
+        title.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        title.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        title.Controls.Add(brand, 0, 0);
+        if (!SystemInformation.HighContrast)
+        {
+            var close = new MetalButton
+            {
+                Text = "×", AccessibleName = text[TextKey.Close], Width = 41, Height = 33,
+                Anchor = AnchorStyles.Right | AnchorStyles.Top, Margin = new Padding(3, 4, 3, 3)
+            };
+            close.Click += (_, _) => Close();
+            title.Controls.Add(close, 1, 0);
+            WindowChrome.Apply(this, title, brand);
+        }
+        header.Controls.Add(title);
+        var readout = Stack();
+        readout.MinimumSize = new Size(352, 0);
+        readout.Padding = new Padding(SystemInformation.HighContrast ? 12 : 33, 9, 10, 9);
+        BrushedMetal.Apply(readout, MetalSurface.Glass);
+        if (!SystemInformation.HighContrast)
+        {
+            readout.Paint += (_, e) =>
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                int size = Math.Max(7, DeviceDpi / 11);
+                var lamp = new Rectangle(size + 3, (readout.Height - size) / 2, size, size);
+                using var halo = new SolidBrush(Color.FromArgb(47, status.ForeColor));
+                e.Graphics.FillEllipse(halo, Rectangle.Inflate(lamp, 3, 3));
+                using var center = new SolidBrush(status.ForeColor);
+                e.Graphics.FillEllipse(center, lamp);
+            };
+            status.ForeColorChanged += (_, _) => readout.Invalidate();
+        }
+        readout.Controls.Add(status);
+        header.Controls.Add(readout);
+        toggle.Font = new Font("Segoe UI", 13, FontStyle.Bold);
+        toggle.Click += (_, _) => app.Toggle();
+        header.Controls.Add(toggle);
+        body.Controls.Add(header);
+
+        var presets = Section();
+        presets.Controls.Add(new Label
+        {
+            Text = text[TextKey.Duration], BackColor = Color.Transparent, AutoSize = true, Margin = new Padding(3, 2, 3, 5)
+        });
+        var choices = new FlowLayoutPanel { BackColor = Color.Transparent, Width = 336, Height = 85, WrapContents = true };
+        foreach (int? minutes in new int?[] { 15, 30, 60, 120, 240, null })
+        {
+            var button = new MetalButton
+            {
+                Text = minutes.HasValue ? text.Duration(minutes.Value) : text[TextKey.Unlimited],
+                Width = 105, Height = 36
+            };
             button.Click += (_, _) => app.Start(minutes);
             choices.Controls.Add(button);
         }
-        body.Controls.Add(choices);
-        var until = new DateTimePicker { Format = DateTimePickerFormat.Time, ShowUpDown = true, Width = 150, Value = DateTime.Now.AddHours(1) };
-        var untilRow = new FlowLayoutPanel { Width = 320, Height = 38 };
-        var setUntil = new Button { Text = "Keep awake until", Width = 155, Height = 30 };
-        setUntil.Click += (_, _) =>
-        {
-            var local = DateTime.Today + until.Value.TimeOfDay;
-            if (local <= DateTime.Now) local = local.AddDays(1);
-            app.StartUntil(new DateTimeOffset(local));
-        };
-        untilRow.Controls.AddRange([until, setUntil]);
-        body.Controls.Add(untilRow);
-        body.Controls.Add(new Label { Text = "Preferences", AutoSize = true, Margin = new Padding(3, 12, 3, 3) });
-        AddCheck("Keep display on", app.Settings.KeepDisplay, v => app.Settings.KeepDisplay = v);
-        AddCheck("Pause on battery", app.Settings.PauseOnBattery, v => app.Settings.PauseOnBattery = v);
-        AddCheck("Notify when session ends", app.Settings.NotifyOnExpiry, v => app.Settings.NotifyOnExpiry = v);
-        bool startup = false;
-        try { startup = Preferences.StartsWithWindows(); } catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException) { }
-        AddCheck("Start with Windows (inactive)", startup, Preferences.SetStartup);
-        body.Controls.Add(new Label { Text = "0.1.0 • Windows power controls", AutoSize = true, Margin = new Padding(3, 12, 3, 3) });
+        presets.Controls.Add(choices);
+        body.Controls.Add(presets);
+
+        var schedule = Section();
+        clock = new ScheduleClock(app);
+        schedule.Controls.Add(clock);
+        body.Controls.Add(schedule);
+
+        var navigation = new FlowLayoutPanel { BackColor = Color.Transparent, AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
+        var settings = new MetalButton { Text = text[TextKey.Settings], Width = 170, Height = 34 };
+        var about = new MetalButton { Text = text[TextKey.About], Width = 170, Height = 34 };
+        settings.Click += (_, _) => app.OpenSettings();
+        about.Click += (_, _) => app.OpenAbout();
+        navigation.Controls.AddRange([settings, about]);
+        body.Controls.Add(navigation);
+
         UpdateState();
-        void AddCheck(string label, bool value, Action<bool> apply)
-        {
-            var check = new CheckBox { Text = label, AutoSize = true, Checked = value };
-            bool reverting = false;
-            check.CheckedChanged += (_, _) =>
-            {
-                if (reverting) return;
-                try { apply(check.Checked); app.SaveSettings(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                {
-                    reverting = true;
-                    check.Checked = !check.Checked;
-                    try { apply(check.Checked); } catch { /* Report original failure below. */ }
-                    reverting = false;
-                    MessageBox.Show(this, "Could not save this preference.", "EnCaf", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            };
-            body.Controls.Add(check);
-        }
     }
+
+    private static FlowLayoutPanel Stack() => new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.TopDown,
+        WrapContents = false
+    };
+
+    private static FlowLayoutPanel Section()
+    {
+        var section = Stack();
+        section.MinimumSize = new Size(352, 0);
+        section.Margin = new Padding(0, 0, 0, 8);
+        section.Padding = new Padding(8, 6, 8, 6);
+        BrushedMetal.Apply(section, MetalSurface.Recess);
+        return section;
+    }
+
+    public void FitHeight(int maximumWindowHeight)
+    {
+        PerformLayout();
+        int frameHeight = Height - ClientSize.Height;
+        ClientSize = new Size(ClientSize.Width,
+            Math.Max(1, Math.Min(body.Height + Padding.Vertical, maximumWindowHeight - frameHeight)));
+    }
+
+    public void UpdateClockFormat()
+    {
+        clock.UpdateFormat(app.Settings.Use12HourClock);
+        FitHeight(Screen.FromControl(this).WorkingArea.Height);
+    }
+
     public void UpdateState()
     {
+        bool awake = app.IsKeepingAwake;
+        brand.SetActive(awake);
         status.Text = app.Status;
-        toggle.Text = app.Enabled ? "Switch to Decaf" : "Activate EnCaf";
+        if (!SystemInformation.HighContrast)
+            status.ForeColor = awake ? Finish.Accent : app.Enabled ? Finish.Warning : Color.WhiteSmoke;
+        toggle.Text = app.Text[app.Enabled ? TextKey.Deactivate : TextKey.Activate];
     }
 }

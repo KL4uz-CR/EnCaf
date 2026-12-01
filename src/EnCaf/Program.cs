@@ -2,14 +2,27 @@ namespace EnCaf;
 
 internal static class Program
 {
+    // Keep the original name so older EnCaf releases share the same single-instance lock.
+    private const string InstanceMutexName = @"Local\EnCaf.0.1";
+
     [STAThread]
     static void Main()
     {
-        using var mutex = new Mutex(true, @"Local\EnCaf.0.1", out bool first);
+        using var mutex = new Mutex(true, InstanceMutexName, out bool first);
         if (!first) return;
         ApplicationConfiguration.Initialize();
-        Application.SetColorMode(SystemColorMode.System);
-        using var app = new TrayApp();
+        var preferences = Preferences.Load();
+        Preferences.RepairStartupEntry();
+        ApplyTheme(preferences.Theme);
+        using var app = new TrayApp(preferences);
         Application.Run(app);
     }
+
+    internal static void ApplyTheme(AppTheme theme) =>
+        Application.SetColorMode(theme switch
+        {
+            AppTheme.Light => SystemColorMode.Classic,
+            AppTheme.Dark => SystemColorMode.Dark,
+            _ => SystemColorMode.System
+        });
 }

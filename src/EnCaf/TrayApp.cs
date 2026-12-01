@@ -3,36 +3,59 @@ namespace EnCaf;
 internal sealed class TrayApp : ApplicationContext
 {
     readonly Session session = new();
-    readonly Power power = new();
-    readonly Preferences prefs = Preferences.Load();
+    readonly Power power;
+    readonly Func<bool> onBattery;
+    readonly TimeProvider clock;
+    Preferences prefs;
     readonly NotifyIcon tray = new();
-    readonly ContextMenuStrip menu = new();
+    ContextMenuStrip menu = null!;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     readonly Icon active = CupIcon.Create(Color.FromArgb(0, 184, 150), true);
     readonly Icon inactive = CupIcon.Create(Color.FromArgb(150, 150, 150), false);
     readonly Icon paused = CupIcon.Create(Color.FromArgb(225, 158, 45), true);
-    readonly ToolStripMenuItem heading = new() { Enabled = false };
-    readonly ToolStripMenuItem toggle = new();
+    ToolStripMenuItem heading = null!;
+    ToolStripMenuItem toggle = null!;
     PanelWindow? panel;
     bool powerError;
     bool disposed;
 
-    public TrayApp()
+    public UiText Text { get; private set; }
+
+    public TrayApp(Preferences preferences) : this(preferences, new Power(),
+        () => SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline) { }
+
+    internal TrayApp(Preferences preferences, Power power, Func<bool> onBattery, TimeProvider? clock = null)
     {
-        toggle.Click += (_, _) => Toggle();
-        menu.Items.AddRange([heading, new ToolStripSeparator(), toggle,
-            Item("Open EnCaf", OpenPanel), new ToolStripSeparator()]);
-        foreach (int minutes in new[] { 15, 30, 60, 120, 240 })
-            menu.Items.Add(Item(minutes < 60 ? $"{minutes} minutes" : $"{minutes / 60} hour(s)", () => Start(minutes)));
-        menu.Items.Add(Item("Indefinitely", () => Start(null)));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(Item("Exit", ExitThread));
-        tray.ContextMenuStrip = menu;
+        prefs = preferences;
+        this.power = power;
+        this.onBattery = onBattery;
+        this.clock = clock ?? TimeProvider.System;
+        Text = new UiText(prefs.Language);
+        BuildMenu();
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenPanel(); };
         tray.Visible = true;
         timer.Tick += (_, _) => Refresh();
         timer.Start();
         Refresh();
+    }
+
+    void BuildMenu()
+    {
+        var previousMenu = menu;
+        menu = Finish.CreateMenu();
+        heading = new ToolStripMenuItem { Enabled = false };
+        toggle = Item(Text[TextKey.Activate], Toggle);
+        menu.Items.AddRange([heading, new ToolStripSeparator(), toggle,
+            Item(Text[TextKey.Open], OpenPanel), new ToolStripSeparator()]);
+        foreach (int minutes in new[] { 15, 30, 60, 120, 240 })
+            menu.Items.Add(Item(Text.Duration(minutes), () => Start(minutes)));
+        menu.Items.Add(Item(Text[TextKey.Unlimited], () => Start(null)));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Item(Text[TextKey.Settings], OpenSettings));
+        menu.Items.Add(Item(Text[TextKey.About], OpenAbout));
+        menu.Items.Add(Item(Text[TextKey.Exit], ExitThread));
+        tray.ContextMenuStrip = menu;
+        previousMenu?.Dispose();
     }
     static ToolStripMenuItem Item(string title, Action action)
     {
@@ -42,40 +65,118 @@ internal sealed class TrayApp : ApplicationContext
     }
     public Preferences Settings => prefs;
     public bool Enabled => session.Enabled;
-    private bool OnBattery => SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline;
+    public bool IsKeepingAwake => session.Effective(prefs.PauseOnBattery, OnBattery) && !powerError;
+    private bool OnBattery => onBattery();
     public string Status
     {
         get
         {
-            if (powerError) return "Power request failed";
-            if (!session.Enabled) return "Decaf · Normal power";
-            if (!session.Effective(prefs.PauseOnBattery, OnBattery)) return "Paused · On battery";
-            if (session.EndsAt is not { } end) return "EnCaf · Indefinite";
-            var left = end - DateTimeOffset.UtcNow;
-            return $"EnCaf · {Math.Max(0, (int)left.TotalHours):00}:{Math.Max(0, left.Minutes):00}:{Math.Max(0, left.Seconds):00} remaining";
+            if (powerError) return Text[TextKey.PowerError];
+            if (!session.Enabled) return Text[TextKey.Inactive];
+            if (!session.Effective(prefs.PauseOnBattery, OnBattery)) return Text[TextKey.Paused];
+            if (session.EndsAt is not { } end) return Text[TextKey.Indefinite];
+            var left = end - clock.GetUtcNow();
+            return Text.Format(TextKey.Remaining, $"{Math.Max(0, (int)left.TotalHours):00}:{Math.Max(0, left.Minutes):00}:{Math.Max(0, left.Seconds):00}");
         }
     }
-    public void Start(int? minutes) => StartUntil(minutes.HasValue ? DateTimeOffset.UtcNow.AddMinutes(minutes.Value) : null);
+    public void Start(int? minutes) => StartUntil(minutes.HasValue ? clock.GetUtcNow().AddMinutes(minutes.Value) : null);
     public void StartUntil(DateTimeOffset? end)
     {
-        if (end.HasValue && end.Value <= DateTimeOffset.UtcNow) return;
+        if (end.HasValue && end.Value <= clock.GetUtcNow()) return;
         session.Start(end); Refresh();
     }
     public void Stop() { session.Stop(); Refresh(); }
     public void Toggle() { if (Enabled) Stop(); else Start(null); }
-    public void SaveSettings() { prefs.Save(); Refresh(); }
+    public void SaveSettings(Preferences updated, bool startWithWindows)
+    {
+        var oldStartup = Preferences.GetStartupEntry();
+        var newStartup = startWithWindows ? Preferences.StartupCommand : null;
+        bool startupChanged = !string.Equals(oldStartup, newStartup, StringComparison.OrdinalIgnoreCase);
+        if (startupChanged)
+            Preferences.SetStartupEntry(newStartup);
+
+        try
+        {
+            updated.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            if (startupChanged)
+                Preferences.SetStartupEntry(oldStartup);
+            throw;
+        }
+
+        prefs = updated;
+        Refresh();
+    }
+
+    public void OpenAbout()
+    {
+        using var about = new AboutWindow(Text);
+        if (panel is { Visible: true })
+            about.ShowDialog(panel);
+        else
+        {
+            about.StartPosition = FormStartPosition.CenterScreen;
+            about.ShowDialog();
+        }
+    }
+
+    public void OpenSettings()
+    {
+        var previousTheme = prefs.Theme;
+        DialogResult result;
+        try
+        {
+            using var settings = new SettingsWindow(this);
+            if (panel is { Visible: true })
+                result = settings.ShowDialog(panel);
+            else
+            {
+                settings.StartPosition = FormStartPosition.CenterScreen;
+                result = settings.ShowDialog();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            MessageBox.Show(Text[TextKey.OpenError], "EnCaf", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (result != DialogResult.OK)
+            return;
+
+        var updatedText = new UiText(prefs.Language);
+        bool themeChanged = previousTheme != prefs.Theme;
+        if (!themeChanged && updatedText.LanguageIndex == Text.LanguageIndex)
+        {
+            panel?.UpdateClockFormat();
+            return;
+        }
+
+        bool reopenPanel = panel is { Visible: true };
+        panel?.Close();
+        Text = updatedText;
+        if (themeChanged)
+            Program.ApplyTheme(prefs.Theme);
+        BuildMenu();
+        Refresh();
+        if (reopenPanel)
+            OpenPanel();
+    }
+
     void Refresh()
     {
-        bool expired = session.Expire(DateTimeOffset.UtcNow);
+        bool expired = session.Expire(clock.GetUtcNow());
         bool effective = session.Effective(prefs.PauseOnBattery, OnBattery);
         powerError = !power.Apply(effective, prefs.KeepDisplay);
         tray.Icon = powerError ? paused : effective ? active : session.Enabled ? paused : inactive;
         tray.Text = "EnCaf | " + Status;
         heading.Text = Status;
-        toggle.Text = Enabled ? "Deactivate (Decaf)" : "Activate (EnCaf)";
+        toggle.Text = Text[Enabled ? TextKey.Deactivate : TextKey.Activate];
         panel?.UpdateState();
         if (expired && prefs.NotifyOnExpiry)
-            tray.ShowBalloonTip(3000, "EnCaf", powerError ? "Session ended; power request could not be cleared. Exit EnCaf to release it." : "Session ended. Normal Windows power settings restored.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(3000, "EnCaf", Text[powerError ? TextKey.ExpiryError : TextKey.Expired], ToolTipIcon.Info);
     }
     void OpenPanel()
     {
@@ -84,8 +185,19 @@ internal sealed class TrayApp : ApplicationContext
             panel = new PanelWindow(this);
             panel.FormClosed += (_, _) => panel = null;
         }
-        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        panel.Location = new Point(Math.Max(area.Left, Math.Min(Cursor.Position.X - panel.Width / 2, area.Right - panel.Width)), Math.Max(area.Top, area.Bottom - panel.Height - 12));
+        var cursor = Cursor.Position;
+        var screen = Screen.FromPoint(cursor);
+        var area = screen.WorkingArea;
+        if (!panel.IsHandleCreated || Screen.FromControl(panel).DeviceName != screen.DeviceName)
+            panel.Location = area.Location;
+
+        // Create the handle on the target monitor so layout uses its DPI.
+        _ = panel.Handle;
+        int gap = (int)Math.Round(12 * panel.DeviceDpi / 96.0);
+        panel.FitHeight(area.Height - gap);
+        panel.Location = new Point(
+            Math.Max(area.Left, Math.Min(cursor.X - panel.Width / 2, area.Right - panel.Width)),
+            Math.Max(area.Top, area.Bottom - panel.Height - gap));
         panel.Show();
         panel.Activate();
     }

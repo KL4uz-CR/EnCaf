@@ -1,16 +1,104 @@
 name: Windows build
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sign_release:
+        description: Sign a release build from main using Azure Artifact Signing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
+      - name: Require main for signing
+        if: inputs.sign_release && github.ref != 'refs/heads/main'
+        run: throw 'Run signed releases from main.'
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
       - run: dotnet run --project tests/EnCaf.Tests -c Release
-      - run: dotnet publish src/EnCaf -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - if: "!inputs.sign_release"
+        run: dotnet publish src/EnCaf -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - if: "!inputs.sign_release"
+        uses: actions/upload-artifact@v4
+        with:
+          name: EnCaf-0.4.8-win-x64-unsigned-ci
+          path: publish/EnCaf.exe
+          if-no-files-found: error
+
+  sign-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.sign_release && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: windows-latest
+    environment: release-signing
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish and record bundle inputs
+        shell: pwsh
+        run: |
+          $audit = Join-Path $env:RUNNER_TEMP 'encaf-bundle-inputs.txt'
+          dotnet publish src/EnCaf -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish "-p:EnCafBundleAuditPath=$audit"
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
+      - name: Azure login using OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign EnCaf
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: '${{ github.workspace }}\publish\EnCaf.exe'
+          file-digest: SHA256
+          timestamp-rfc3161: https://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify Authenticode and native bundle inputs
+        shell: pwsh
+        run: |
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $signtool = Get-ChildItem -Path "$sdk\*\x64\signtool.exe" -File |
+              Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (!$signtool) { throw 'Windows SDK SignTool was not found.' }
+
+          $exe = (Resolve-Path 'publish\EnCaf.exe').Path
+          & $signtool.FullName verify /pa /all /tw /v $exe
+          if ($LASTEXITCODE -ne 0) { throw 'EnCaf.exe failed signature or timestamp verification.' }
+
+          $inputs = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'encaf-bundle-inputs.txt')
+          $native = @(foreach ($path in ($inputs | Where-Object { $_ -like '*.dll' } | Sort-Object -Unique)) {
+              if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing bundle input: $path" }
+              try { $null = [System.Reflection.AssemblyName]::GetAssemblyName($path) }
+              catch [System.BadImageFormatException] { $path }
+          })
+          if (!$native.Count) { Write-Host 'The SDK listed no separately bundled native DLLs.' }
+          foreach ($library in $native) {
+              & $signtool.FullName verify /pa /v $library
+              if ($LASTEXITCODE -ne 0) { throw "Invalid native DLL signature: $library" }
+          }
+          $extraBinaries = Get-ChildItem -LiteralPath 'publish' -Recurse -File |
+              Where-Object { $_.FullName -ne $exe -and $_.Extension -in '.exe', '.dll' }
+          foreach ($binary in $extraBinaries) {
+              & $signtool.FullName verify /pa /v $binary.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Invalid published binary signature: $($binary.FullName)" }
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: EnCaf-0.1.0-win-x64
+          name: EnCaf-0.4.8-win-x64-signed
           path: publish/EnCaf.exe
+          if-no-files-found: error

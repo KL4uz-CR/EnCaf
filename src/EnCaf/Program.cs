@@ -6,7 +6,7 @@ internal static class Program
     private const string InstanceMutexName = @"Local\EnCaf.0.1";
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         using var mutex = new Mutex(true, InstanceMutexName, out bool first);
         if (!first) return;
@@ -15,6 +15,7 @@ internal static class Program
         Preferences.RepairStartupEntry();
         ApplyTheme(preferences.Theme);
         using var app = new TrayApp(preferences);
+        app.StartForLaunch(args);
         Application.Run(app);
     }
 

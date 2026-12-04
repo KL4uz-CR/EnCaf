@@ -13,6 +13,7 @@ internal sealed class Preferences
     public string? Language { get; set; }
     public AppTheme Theme { get; set; }
     public bool Use12HourClock { get; set; }
+    public bool StartActiveWithWindows { get; set; }
 
     private static readonly string PathName = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EnCaf", "settings.json");
@@ -38,7 +39,9 @@ internal sealed class Preferences
     }
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    public static string StartupCommand => "\"" + Application.ExecutablePath + "\"";
+    internal const string StartupArgument = "--startup";
+    private const string StartupSuffix = " " + StartupArgument;
+    public static string StartupCommand => "\"" + Application.ExecutablePath + "\"" + StartupSuffix;
 
     public static string? GetStartupEntry()
     {
@@ -58,7 +61,7 @@ internal sealed class Preferences
         try
         {
             var command = GetStartupEntry();
-            if (!IsStaleStartupCommand(command, StartupCommand)) return;
+            if (!NeedsStartupCommandUpdate(command, StartupCommand)) return;
 
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             if (key?.GetValue("EnCaf") as string == command)
@@ -70,13 +73,20 @@ internal sealed class Preferences
         }
     }
 
-    internal static bool IsStaleStartupCommand(string? command, string currentCommand)
+    internal static bool NeedsStartupCommandUpdate(string? command, string currentCommand)
     {
-        if (command is null || command.Length < 3 || command[0] != '"' || command[^1] != '"' ||
-            string.Equals(command, currentCommand, StringComparison.OrdinalIgnoreCase))
+        if (command is null || string.Equals(command, currentCommand, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        string path = command[1..^1];
+        if (string.Equals(command + StartupSuffix, currentCommand, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        string executable = command.EndsWith(StartupSuffix, StringComparison.Ordinal)
+            ? command[..^StartupSuffix.Length] : command;
+        if (executable.Length < 3 || executable[0] != '"' || executable[^1] != '"')
+            return false;
+
+        string path = executable[1..^1];
         if (path.IndexOf('"') >= 0 || !Path.IsPathFullyQualified(path) ||
             !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
             return false;

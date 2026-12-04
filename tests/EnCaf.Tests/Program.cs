@@ -15,6 +15,7 @@ internal static class Tests
         TestSession();
         TestPower();
         TestStartupPath();
+        TestStartupMode();
         TestTray();
         TestPowerDiagnostics();
         TestPanelReuse();
@@ -74,14 +75,55 @@ internal static class Tests
         var current = Preferences.StartupCommand;
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "EnCaf.exe");
         var existing = Path.Combine(Environment.SystemDirectory, "cmd.exe");
-        Check(!Preferences.IsStaleStartupCommand(null, current), "Autostart stays disabled when no entry exists");
-        Check(!Preferences.IsStaleStartupCommand(current, current), "Current startup path is preserved");
-        Check(!Preferences.IsStaleStartupCommand($"\"{existing}\"", current), "Existing alternate startup path is preserved");
-        Check(!Preferences.IsStaleStartupCommand($"\"{missing}\" --example", current), "Custom commands are preserved");
-        Check(!Preferences.IsStaleStartupCommand(@"""\\server\share\EnCaf.exe""", current), "Network paths are preserved");
-        Check(Preferences.IsStaleStartupCommand($"\"{missing}\"", current), "Missing executable path is eligible for repair");
+        Check(!Preferences.NeedsStartupCommandUpdate(null, current), "Autostart stays disabled when no entry exists");
+        var legacy = current[..^(" " + Preferences.StartupArgument).Length];
+        Check(Preferences.NeedsStartupCommandUpdate(legacy, current), "Legacy registration for this executable is upgraded");
+        Check(Preferences.NeedsStartupCommandUpdate($"\"{missing}\" {Preferences.StartupArgument}", current),
+            "Moved sign-in registration is eligible for repair");
+        Check(!Preferences.NeedsStartupCommandUpdate(current, current), "Current startup path is preserved");
+        Check(!Preferences.NeedsStartupCommandUpdate($"\"{existing}\"", current), "Existing alternate startup path is preserved");
+        Check(!Preferences.NeedsStartupCommandUpdate($"\"{missing}\" --example", current), "Custom commands are preserved");
+        Check(!Preferences.NeedsStartupCommandUpdate(@"""\\server\share\EnCaf.exe""", current), "Network paths are preserved");
+        Check(Preferences.NeedsStartupCommandUpdate($"\"{missing}\"", current), "Missing executable path is eligible for repair");
     }
 
+    private static void TestStartupMode()
+    {
+        var launch = new[] { Preferences.StartupArgument };
+        var settings = System.Text.Json.JsonSerializer.Deserialize<Preferences>("{}")!;
+        Check(!settings.StartActiveWithWindows, "Existing settings default to inactive sign-in");
+        using var tray = new TrayApp(settings, new Power(_ => Continuous), () => false);
+        tray.StartForLaunch(launch);
+        Check(!tray.Enabled, "Windows startup defaults to Decaf");
+        settings.StartActiveWithWindows = true;
+        tray.StartForLaunch([]);
+        Check(!tray.Enabled, "Manual launch remains in Decaf when active sign-in is enabled");
+        tray.StartForLaunch(launch);
+        Check(tray.Enabled && tray.IsKeepingAwake && tray.Status == tray.Text[TextKey.Indefinite], "Windows startup can activate EnCaf indefinitely");
+
+        using var batteryTray = new TrayApp(settings, new Power(_ => Continuous), () => true);
+        batteryTray.StartForLaunch(launch);
+        Check(batteryTray.Enabled && !batteryTray.IsKeepingAwake, "Active sign-in respects pause on battery");
+
+        using var dialog = new SettingsWindow(tray, startsWithWindows: false);
+        var controls = AllControls(dialog).OfType<CheckBox>().ToArray();
+        var startup = controls.Single(check => check.Text == tray.Text[TextKey.Startup]);
+        var startActive = controls.Single(check => check.Text == tray.Text[TextKey.StartActive]);
+        startup.Checked = false;
+        Check(!startActive.Enabled, "Active sign-in is disabled when Windows startup is off");
+        startup.Checked = true;
+        Check(startActive.Enabled, "Active sign-in can be selected when Windows startup is on");
+    }
+
+    private static IEnumerable<Control> AllControls(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            yield return child;
+            foreach (var descendant in AllControls(child))
+                yield return descendant;
+        }
+    }
     private static void TestTray()
     {
         var calls = new List<uint>();

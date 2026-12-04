@@ -81,6 +81,11 @@ internal sealed class TrayApp : ApplicationContext
             return Text.Format(TextKey.Remaining, $"{Math.Max(0, (int)left.TotalHours):00}:{Math.Max(0, left.Minutes):00}:{Math.Max(0, left.Seconds):00}");
         }
     }
+    internal void StartForLaunch(string[] args)
+    {
+        if (prefs.StartActiveWithWindows && args is [Preferences.StartupArgument])
+            Start(null);
+    }
     public void Start(int? minutes) => StartUntil(minutes.HasValue ? clock.GetUtcNow().AddMinutes(minutes.Value) : null);
     public void StartUntil(DateTimeOffset? end)
     {
@@ -155,7 +160,7 @@ internal sealed class TrayApp : ApplicationContext
         DialogResult result;
         try
         {
-            using var settings = new SettingsWindow(this);
+            using var settings = new SettingsWindow(this, Preferences.GetStartupEntry() is not null);
             if (panel is { Visible: true })
                 result = settings.ShowDialog(panel);
             else

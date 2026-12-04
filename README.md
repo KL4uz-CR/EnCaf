@@ -14,7 +14,7 @@ A little boost for your PC. An original Windows 11 utility inspired conceptually
 - Choose English, Spanish, or Brazilian Portuguese in Settings. The interface switches when you save.
 - Choose light mode, dark mode, or the Windows theme. The theme changes when you save.
 - Preferences stored under %LOCALAPPDATA%\EnCaf.
-- Sessions always start inactive after launching the application.
+- Manual launches start in Decaf. With Start with Windows enabled, choose whether sign-in starts in Decaf or activates EnCaf indefinitely.
 
 ## Build on Windows 11
 
@@ -38,7 +38,7 @@ The executable will be publish/EnCaf.exe. A self-contained .NET build bundles th
 [Artifact Signing setup](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) · [GitHub OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
 ## Design and boundaries
 
-EnCaf uses Microsoft's SetThreadExecutionState API on the UI thread. It temporarily requests system/display availability and clears its request on stop/exit. Windows still controls explicit sleep, security lock, screen saver and organizational policies. No synthetic input, presence spoofing, background service, network requests or administrator rights. Autostart is opt-in, for the current user, and launches inactive. If the saved absolute local executable path goes missing, opening EnCaf from its new location repairs the existing entry. The original single-instance mutex name coordinates with earlier releases.
+EnCaf uses Microsoft's SetThreadExecutionState API on the UI thread. It temporarily requests system/display availability and clears its request on stop/exit. Windows still controls explicit sleep, security lock, screen saver and organizational policies. No synthetic input, presence spoofing, background service, network requests or administrator rights. Autostart is opt-in for the current user, and its default mode is Decaf. Active autostart respects the battery pause and display preferences. If the saved absolute local executable path goes missing, opening EnCaf from its new location repairs the existing entry. The original single-instance mutex name coordinates with earlier releases.
 
 Battery pause does not extend the session deadline. The clock uses UTC deadlines internally; the until-time picker selects the next local occurrence. Settings persist, active sessions do not.
 

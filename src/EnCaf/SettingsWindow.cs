@@ -2,11 +2,10 @@ namespace EnCaf;
 
 internal sealed class SettingsWindow : Form
 {
-    public SettingsWindow(TrayApp app)
+    public SettingsWindow(TrayApp app, bool startsWithWindows)
     {
         var text = app.Text;
         var current = app.Settings;
-        bool startsWithWindows = Preferences.GetStartupEntry() is not null;
         Text = $"{text[TextKey.Settings]} · EnCaf";
         Font = new Font("Segoe UI", 10, FontStyle.Bold);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -90,6 +89,10 @@ internal sealed class SettingsWindow : Form
         var battery = AddCheck(TextKey.PauseBattery, current.PauseOnBattery);
         var notify = AddCheck(TextKey.Notify, current.NotifyOnExpiry);
         var startup = AddCheck(TextKey.Startup, startsWithWindows);
+        var startActive = AddCheck(TextKey.StartActive, startsWithWindows && current.StartActiveWithWindows);
+        startActive.Margin = new Padding(22, startActive.Margin.Top, startActive.Margin.Right, startActive.Margin.Bottom);
+        startActive.Enabled = startup.Checked;
+        startup.CheckedChanged += (_, _) => startActive.Enabled = startup.Checked;
 
         Load += (_, _) =>
         {
@@ -109,6 +112,7 @@ internal sealed class SettingsWindow : Form
                 Language = UiText.LanguageCodes[language.SelectedIndex],
                 Theme = (AppTheme)theme.SelectedIndex,
                 Use12HourClock = use12Hours,
+                StartActiveWithWindows = startup.Checked && startActive.Checked,
                 KeepDisplay = display.Checked,
                 PauseOnBattery = battery.Checked,
                 NotifyOnExpiry = notify.Checked

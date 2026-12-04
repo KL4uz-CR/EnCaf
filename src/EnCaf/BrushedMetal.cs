@@ -10,7 +10,31 @@ internal static class BrushedMetal
     {
         if (SystemInformation.HighContrast) return;
         control.ForeColor = surface == MetalSurface.Glass ? Color.WhiteSmoke : Finish.Ink;
-        control.Paint += (_, e) => Draw(e.Graphics, control.ClientRectangle, surface);
+        Bitmap? texture = null;
+        bool renderedDark = false;
+        control.Paint += (_, e) =>
+        {
+            var size = control.ClientSize;
+            if (size.Width < 10 || size.Height < 10)
+                return;
+
+            bool dark = Application.IsDarkModeEnabled;
+            float dpiX = e.Graphics.DpiX;
+            float dpiY = e.Graphics.DpiY;
+            if (texture is null || texture.Size != size || renderedDark != dark ||
+                texture.HorizontalResolution != dpiX || texture.VerticalResolution != dpiY)
+            {
+                texture?.Dispose();
+                texture = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                texture.SetResolution(dpiX, dpiY);
+                using var graphics = Graphics.FromImage(texture);
+                Draw(graphics, new Rectangle(Point.Empty, size), surface);
+                renderedDark = dark;
+            }
+
+            e.Graphics.DrawImageUnscaled(texture, 0, 0);
+        };
+        control.Disposed += (_, _) => texture?.Dispose();
     }
 
     public static GraphicsPath Outline(RectangleF bounds, float radius)

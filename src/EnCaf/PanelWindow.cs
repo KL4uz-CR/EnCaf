@@ -29,7 +29,7 @@ internal sealed class PanelWindow : Form
         body.Padding = new Padding(17, 14, 17, 12);
         BrushedMetal.Apply(body, MetalSurface.Chassis);
         viewport.Controls.Add(body);
-        Finish.AddFrame(this, viewport, showOuterFrame: false);
+        Finish.AddFrame(this, viewport, showOuterFrame: false, animate: false);
 
         var header = Stack();
         header.Margin = new Padding(0, 0, 0, 10);
@@ -117,6 +117,14 @@ internal sealed class PanelWindow : Form
         UpdateState();
     }
 
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel || e.CloseReason != CloseReason.UserClosing) return;
+
+        e.Cancel = true;
+        Hide();
+    }
     private static FlowLayoutPanel Stack() => new()
     {
         AutoSize = true,

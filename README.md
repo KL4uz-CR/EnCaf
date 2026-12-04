@@ -1,4 +1,4 @@
-# EnCaf 0.5.0
+# EnCaf 0.5.1
 
 A little boost for your PC. An original Windows 11 utility inspired conceptually by Caffeine, PowerToys Awake and Caffeine Pro. The About window includes the KLZ Works logo from the local BinSmith project.
 
@@ -6,7 +6,7 @@ A little boost for your PC. An original Windows 11 utility inspired conceptually
 
 - Power diagnostics from the panel or tray show whether the Windows API accepted the request, which requests were recorded, and whether battery pause is active.
 - System tray with original cup icons: teal active, gray inactive, amber paused/error.
-- Left click opens a compact control panel; right click offers quick commands.
+- Left click opens the control panel; right click offers quick commands. Closing the panel hides it for quick reopening.
 - Brushed-metal panel and tray menu, with a localized About window accessible from either one.
 - Choose 12-hour or 24-hour time in Settings. The until-time control has one-hour and ten-minute adjustment buttons, plus an AM/PM button in 12-hour mode.
 - Timed sessions (15, 30, 60, 120, 240 minutes), indefinitely or until a selected time.

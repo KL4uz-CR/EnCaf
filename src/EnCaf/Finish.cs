@@ -49,7 +49,7 @@ internal static class Finish
             graphics.DrawLine(grain, bounds.Left, y, bounds.Right, y);
     }
 
-    public static void AddFrame(Form window, Control content, bool showOuterFrame = true)
+    public static void AddFrame(Form window, Control content, bool showOuterFrame = true, bool animate = true)
     {
         if (!SystemInformation.HighContrast)
         {
@@ -58,7 +58,7 @@ internal static class Finish
                 window.Padding = new Padding(7);
                 window.Paint += (_, e) => DrawMetal(e.Graphics, window.ClientRectangle);
             }
-            if (SystemInformation.IsMenuAnimationEnabled)
+            if (animate && SystemInformation.IsMenuAnimationEnabled)
             {
                 window.Shown += (_, _) =>
                 {

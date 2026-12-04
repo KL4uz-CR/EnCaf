@@ -17,6 +17,7 @@ internal static class Tests
         TestStartupPath();
         TestTray();
         TestPowerDiagnostics();
+        TestPanelReuse();
     }
 
     private static void TestSession()
@@ -138,6 +139,22 @@ internal static class Tests
         accept = true;
         tray.Stop();
         Check(tray.GetPowerDiagnostics().Contains("Keep-awake request recorded: No"), "Diagnostics show cleared requests");
+    }
+    private static void TestPanelReuse()
+    {
+        using var tray = new TrayApp(new Preferences { Language = "en", PauseOnBattery = false },
+            new Power(_ => Continuous), () => false);
+        tray.OpenPanel();
+        var panel = Application.OpenForms.OfType<PanelWindow>().Single();
+        var handle = panel.Handle;
+        tray.Start(null);
+        panel.Close();
+        Check(!panel.Visible && !panel.IsDisposed && tray.Enabled, "Closing the panel hides it without stopping the session");
+        tray.OpenPanel();
+        Check(panel.Visible && panel.Handle == handle && panel.Opacity == 1,
+            "Reopening reuses the window handle without a fade");
+        tray.ExitThread();
+        Check(panel.IsDisposed && !tray.Enabled, "Exiting from the tray disposes the cached panel and stops the session");
     }
     private static bool WaitFor(Func<bool> condition)
     {

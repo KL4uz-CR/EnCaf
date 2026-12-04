@@ -182,7 +182,7 @@ internal sealed class TrayApp : ApplicationContext
         }
 
         bool reopenPanel = panel is { Visible: true };
-        panel?.Close();
+        panel?.Dispose();
         Text = updatedText;
         if (themeChanged)
             Program.ApplyTheme(prefs.Theme);
@@ -202,16 +202,17 @@ internal sealed class TrayApp : ApplicationContext
         tray.Text = "EnCaf | " + Status;
         heading.Text = Status;
         toggle.Text = Text[Enabled ? TextKey.Deactivate : TextKey.Activate];
-        panel?.UpdateState();
+        if (panel is { Visible: true })
+            panel.UpdateState();
         if (expired && prefs.NotifyOnExpiry)
             tray.ShowBalloonTip(3000, "EnCaf", Text[powerError ? TextKey.ExpiryError : TextKey.Expired], ToolTipIcon.Info);
     }
-    void OpenPanel()
+    internal void OpenPanel()
     {
         if (panel is null || panel.IsDisposed)
         {
             panel = new PanelWindow(this);
-            panel.FormClosed += (_, _) => panel = null;
+            panel.Disposed += (_, _) => panel = null;
         }
         var cursor = Cursor.Position;
         var screen = Screen.FromPoint(cursor);
@@ -226,13 +227,14 @@ internal sealed class TrayApp : ApplicationContext
         panel.Location = new Point(
             Math.Max(area.Left, Math.Min(cursor.X - panel.Width / 2, area.Right - panel.Width)),
             Math.Max(area.Top, area.Bottom - panel.Height - gap));
+        panel.UpdateState();
         panel.Show();
         panel.Activate();
     }
     protected override void ExitThreadCore()
     {
         timer.Stop(); session.Stop(); power.Dispose();
-        tray.Visible = false; panel?.Close();
+        tray.Visible = false; panel?.Dispose();
         base.ExitThreadCore();
     }
     protected override void Dispose(bool disposing)

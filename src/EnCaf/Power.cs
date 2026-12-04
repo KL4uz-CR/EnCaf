@@ -11,6 +11,9 @@ internal sealed class Power : IDisposable
     [DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint flags);
 
+    public bool SystemRequested => !released && (applied & SystemRequired) != 0;
+    public bool DisplayRequested => !released && (applied & DisplayRequired) != 0;
+
     public Power() : this(SetThreadExecutionState) { }
 
     internal Power(Func<uint, uint> setExecutionState) => this.setExecutionState = setExecutionState;

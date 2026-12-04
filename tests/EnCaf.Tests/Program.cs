@@ -16,6 +16,7 @@ internal static class Tests
         TestPower();
         TestStartupPath();
         TestTray();
+        TestPowerDiagnostics();
     }
 
     private static void TestSession()
@@ -106,6 +107,38 @@ internal static class Tests
         Check(!tray.Enabled && calls[^1] == Continuous, "Tray exit clears power");
     }
 
+    private static void TestPowerDiagnostics()
+    {
+        bool onBattery = true;
+        bool accept = true;
+        using var tray = new TrayApp(
+            new Preferences { Language = "en", KeepDisplay = true, NotifyOnExpiry = false },
+            new Power(_ => accept ? Continuous : 0), () => onBattery);
+
+        Check(tray.GetPowerDiagnostics().Contains("Windows API result: No active request"), "Diagnostics show no request initially");
+        tray.Start(null);
+        Check(tray.GetPowerDiagnostics().Contains("Paused on battery: Yes") &&
+            tray.GetPowerDiagnostics().Contains("Screen-on request recorded: No"),
+            "Diagnostics distinguish display preference from a battery-paused request");
+        onBattery = false;
+        accept = false;
+        tray.Start(null);
+        Check(tray.GetPowerDiagnostics().Contains("Windows API result: Last change failed"), "Diagnostics show rejected requests");
+        accept = true;
+        tray.Start(null);
+        var report = tray.GetPowerDiagnostics();
+        Check(report.Contains("Windows API result: Accepted by API") && report.Contains("Keep-awake request recorded: Yes") &&
+            report.Contains("Screen-on request recorded: Yes") && report.Contains("Paused on battery: No"),
+            "Diagnostics show accepted system and display requests on AC");
+        accept = false;
+        tray.Stop();
+        report = tray.GetPowerDiagnostics();
+        Check(report.Contains("Windows API result: Last change failed") && report.Contains("Keep-awake request recorded: Yes"),
+            "Diagnostics retain the last accepted request after a failed clear");
+        accept = true;
+        tray.Stop();
+        Check(tray.GetPowerDiagnostics().Contains("Keep-awake request recorded: No"), "Diagnostics show cleared requests");
+    }
     private static bool WaitFor(Func<bool> condition)
     {
         var timeout = Stopwatch.StartNew();

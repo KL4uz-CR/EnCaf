@@ -1,9 +1,10 @@
-# EnCaf 0.4.8
+# EnCaf 0.5.0
 
 A little boost for your PC. An original Windows 11 utility inspired conceptually by Caffeine, PowerToys Awake and Caffeine Pro. The About window includes the KLZ Works logo from the local BinSmith project.
 
 ## Features
 
+- Power diagnostics from the panel or tray show whether the Windows API accepted the request, which requests were recorded, and whether battery pause is active.
 - System tray with original cup icons: teal active, gray inactive, amber paused/error.
 - Left click opens a compact control panel; right click offers quick commands.
 - Brushed-metal panel and tray menu, with a localized About window accessible from either one.

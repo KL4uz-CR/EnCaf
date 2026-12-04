@@ -29,7 +29,7 @@ jobs:
       - if: "!inputs.sign_release"
         uses: actions/upload-artifact@v4
         with:
-          name: EnCaf-0.4.8-win-x64-unsigned-ci
+          name: EnCaf-0.5.0-win-x64-unsigned-ci
           path: publish/EnCaf.exe
           if-no-files-found: error
 
@@ -99,6 +99,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: EnCaf-0.4.8-win-x64-signed
+          name: EnCaf-0.5.0-win-x64-signed
           path: publish/EnCaf.exe
           if-no-files-found: error

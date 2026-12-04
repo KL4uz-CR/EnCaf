@@ -5,6 +5,18 @@ namespace EnCaf;
 internal enum TextKey
 {
     Settings,
+    Diagnostics,
+    DiagnosticSession,
+    DiagnosticApi,
+    DiagnosticSystem,
+    DiagnosticDisplay,
+    DiagnosticBattery,
+    DiagnosticSuccess,
+    DiagnosticFailure,
+    DiagnosticNone,
+    DiagnosticYes,
+    DiagnosticNo,
+    DiagnosticNote,
     About,
     AboutDescription,
     Close,
@@ -55,6 +67,18 @@ internal sealed class UiText
 
     private static readonly Dictionary<TextKey, (string English, string Spanish, string Portuguese)> Translations = new()
     {
+        [TextKey.Diagnostics] = ("Diagnostics", "Diagnóstico", "Diagnóstico"),
+        [TextKey.DiagnosticSession] = ("Session", "Sesión", "Sessão"),
+        [TextKey.DiagnosticApi] = ("Windows API result", "Resultado de la API de Windows", "Resultado da API do Windows"),
+        [TextKey.DiagnosticSystem] = ("Keep-awake request recorded", "Solicitud de mantener el equipo despierto registrada", "Solicitação para manter o computador ativo registrada"),
+        [TextKey.DiagnosticDisplay] = ("Screen-on request recorded", "Solicitud de mantener la pantalla encendida registrada", "Solicitação para manter a tela ligada registrada"),
+        [TextKey.DiagnosticBattery] = ("Paused on battery", "Pausa por batería", "Pausa ao usar bateria"),
+        [TextKey.DiagnosticSuccess] = ("Accepted by API", "Aceptada por la API", "Aceita pela API"),
+        [TextKey.DiagnosticFailure] = ("Last change failed", "Falló el último cambio", "A última alteração falhou"),
+        [TextKey.DiagnosticNone] = ("No active request", "Sin solicitud activa", "Sem solicitação ativa"),
+        [TextKey.DiagnosticYes] = ("Yes", "Sí", "Sim"),
+        [TextKey.DiagnosticNo] = ("No", "No", "Não"),
+        [TextKey.DiagnosticNote] = ("The recorded requests reflect what EnCaf last applied successfully. Windows can still enforce power and lock policies.", "Las solicitudes registradas reflejan el último estado que EnCaf aplicó correctamente. Windows puede seguir aplicando sus políticas de energía y bloqueo.", "As solicitações registradas refletem o último estado que o EnCaf aplicou com sucesso. O Windows ainda pode aplicar suas políticas de energia e bloqueio."),
         [TextKey.Settings] = ("Settings", "Ajustes", "Configurações"),
         [TextKey.About] = ("About", "Acerca de", "Sobre"),
         [TextKey.AboutDescription] = ("Keep your Windows PC awake.", "Mantén despierto tu equipo.", "Mantenha seu computador ativo."),

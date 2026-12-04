@@ -17,6 +17,7 @@ internal sealed class TrayApp : ApplicationContext
     ToolStripMenuItem toggle = null!;
     PanelWindow? panel;
     bool powerError;
+    bool pausedOnBattery;
     bool disposed;
 
     public UiText Text { get; private set; }
@@ -52,6 +53,7 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(Item(Text[TextKey.Unlimited], () => Start(null)));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(Text[TextKey.Settings], OpenSettings));
+        menu.Items.Add(Item(Text[TextKey.Diagnostics], OpenDiagnostics));
         menu.Items.Add(Item(Text[TextKey.About], OpenAbout));
         menu.Items.Add(Item(Text[TextKey.Exit], ExitThread));
         tray.ContextMenuStrip = menu;
@@ -108,6 +110,31 @@ internal sealed class TrayApp : ApplicationContext
 
         prefs = updated;
         Refresh();
+    }
+
+    public void OpenDiagnostics()
+    {
+        Refresh();
+        var report = GetPowerDiagnostics();
+        if (panel is { Visible: true })
+            MessageBox.Show(panel, report, Text[TextKey.Diagnostics], MessageBoxButtons.OK, MessageBoxIcon.Information);
+        else
+            MessageBox.Show(report, Text[TextKey.Diagnostics], MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    internal string GetPowerDiagnostics()
+    {
+        var result = powerError ? TextKey.DiagnosticFailure
+            : power.SystemRequested ? TextKey.DiagnosticSuccess : TextKey.DiagnosticNone;
+
+        string YesNo(bool value) => Text[value ? TextKey.DiagnosticYes : TextKey.DiagnosticNo];
+        return string.Join(Environment.NewLine,
+            $"{Text[TextKey.DiagnosticSession]}: {Status}",
+            $"{Text[TextKey.DiagnosticApi]}: {Text[result]}",
+            $"{Text[TextKey.DiagnosticSystem]}: {YesNo(power.SystemRequested)}",
+            $"{Text[TextKey.DiagnosticDisplay]}: {YesNo(power.DisplayRequested)}",
+            $"{Text[TextKey.DiagnosticBattery]}: {YesNo(pausedOnBattery)}",
+            "", Text[TextKey.DiagnosticNote]);
     }
 
     public void OpenAbout()
@@ -168,7 +195,8 @@ internal sealed class TrayApp : ApplicationContext
     void Refresh()
     {
         bool expired = session.Expire(clock.GetUtcNow());
-        bool effective = session.Effective(prefs.PauseOnBattery, OnBattery);
+        pausedOnBattery = session.Enabled && !session.Effective(prefs.PauseOnBattery, OnBattery);
+        bool effective = session.Enabled && !pausedOnBattery;
         powerError = !power.Apply(effective, prefs.KeepDisplay);
         tray.Icon = powerError ? paused : effective ? active : session.Enabled ? paused : inactive;
         tray.Text = "EnCaf | " + Status;

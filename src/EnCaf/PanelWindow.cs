@@ -105,11 +105,13 @@ internal sealed class PanelWindow : Form
         body.Controls.Add(schedule);
 
         var navigation = new FlowLayoutPanel { BackColor = Color.Transparent, AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
-        var settings = new MetalButton { Text = text[TextKey.Settings], Width = 170, Height = 34 };
-        var about = new MetalButton { Text = text[TextKey.About], Width = 170, Height = 34 };
+        var settings = new MetalButton { Text = text[TextKey.Settings], Width = 113, Height = 34 };
+        var about = new MetalButton { Text = text[TextKey.About], Width = 113, Height = 34 };
+        var diagnostics = new MetalButton { Text = text[TextKey.Diagnostics], Width = 113, Height = 34 };
         settings.Click += (_, _) => app.OpenSettings();
+        diagnostics.Click += (_, _) => app.OpenDiagnostics();
         about.Click += (_, _) => app.OpenAbout();
-        navigation.Controls.AddRange([settings, about]);
+        navigation.Controls.AddRange([settings, diagnostics, about]);
         body.Controls.Add(navigation);
 
         UpdateState();
